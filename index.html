@@ -37,11 +37,10 @@
 
         /* --- ДИНАМИЧЕСКИЕ ФОНЫ ДЛЯ КАТЕГОРИЙ --- */
         .bg-default { background: var(--bg-gradient); }
-        .bg-indoor { background: radial-gradient(circle at 50% 0%, #2c3e50 0%, #0d1b14 100%); } /* Дом */
-        .bg-succulent { background: radial-gradient(circle at 50% 0%, #8b5a2b 0%, #0d1b14 100%); } /* Пустыня */
-        .bg-garden { background: radial-gradient(circle at 50% 0%, #4a7c59 0%, #0d1b14 100%); } /* Сад */
+        .bg-indoor { background: radial-gradient(circle at 50% 0%, #2c3e50 0%, #0d1b14 100%); }
+        .bg-succulent { background: radial-gradient(circle at 50% 0%, #8b5a2b 0%, #0d1b14 100%); }
+        .bg-garden { background: radial-gradient(circle at 50% 0%, #4a7c59 0%, #0d1b14 100%); }
 
-        /* Светлые версии фонов */
         body.light-theme.bg-default { background: var(--bg-gradient); }
         body.light-theme.bg-indoor { background: radial-gradient(circle at 50% 0%, #dce4ed 0%, #f4f7f5 100%); }
         body.light-theme.bg-succulent { background: radial-gradient(circle at 50% 0%, #fcebd5 0%, #f4f7f5 100%); }
@@ -142,9 +141,27 @@
         .modal-info-label { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px; }
         .modal-info-value { font-size: 1rem; }
         .modal-detail { margin-top: 25px; padding-top: 20px; border-top: 1px solid var(--card-border); color: var(--text-muted); }
+        
+        /* Кнопка озвучки */
+        .btn-speak {
+            margin-top: 20px;
+            padding: 12px 24px;
+            border-radius: 12px;
+            border: none;
+            background: var(--accent);
+            color: #0d1b14;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+        .btn-speak:hover {
+            background: var(--accent-hover);
+        }
     </style>
 </head>
-<body class="bg-default"> <!-- Начальный фон -->
+<body class="bg-default">
 
     <header>
         <button class="theme-toggle" id="theme-toggle">🌙</button>
@@ -158,7 +175,6 @@
                     <input type="text" id="search-input" placeholder="Поиск растения...">
                 </div>
                 
-                <!-- ВАЖНО: добавили data-bg для каждого фильтра -->
                 <div class="categories-nav" id="filter-nav">
                     <button class="category-btn active" data-filter="all" data-bg="bg-default">Все растения</button>
                     <button class="category-btn" data-filter="indoor" data-bg="bg-indoor">Тенелюбивые</button>
@@ -181,6 +197,7 @@
             <div class="modal-info-row"><div class="modal-info-label">Ареал</div><div class="modal-info-value" id="modal-origin">-</div></div>
             <div class="modal-info-row"><div class="modal-info-label">Уход</div><div class="modal-info-value" id="modal-care">-</div></div>
             <div class="modal-detail" id="modal-detail">-</div>
+            <button id="modal-speak" class="btn-speak">Озвучить</button>
         </div>
     </div>
 
@@ -244,13 +261,9 @@
                     buttons.forEach(b => b.classList.remove('active'));
                     btn.classList.add('active');
                     
-                    // --- СМЕНА ФОНА ---
                     const bgClass = btn.getAttribute('data-bg');
-                    // Удаляем старые классы фона
                     document.body.className = document.body.className.replace(/bg-\w+/g, '').trim();
-                    // Добавляем новый
                     if (bgClass) document.body.classList.add(bgClass);
-                    // Возвращаем светлую тему, если она была
                     if (document.body.classList.contains('light-theme')) {
                         document.body.classList.add('light-theme');
                     }
@@ -272,8 +285,61 @@
             renderCards(filtered);
         }
 
+        // --- ОЗВУЧКА ---
+        const canSpeak = 'speechSynthesis' in window;
+        const speakBtn = document.getElementById('modal-speak');
+
+        if (!canSpeak) {
+            speakBtn.style.display = 'none';
+        }
+
+        function stopSpeech() {
+            if (canSpeak) speechSynthesis.cancel();
+            if (speakBtn) speakBtn.textContent = 'Озвучить';
+        }
+
+        function speakModalText() {
+            if (!canSpeak) return;
+            
+            if (speechSynthesis.speaking) {
+                stopSpeech();
+                return;
+            }
+            
+            const title = document.getElementById('modal-title').textContent;
+            const type = document.getElementById('modal-type').textContent;
+            const origin = document.getElementById('modal-origin').textContent;
+            const care = document.getElementById('modal-care').textContent;
+            const detail = document.getElementById('modal-detail').textContent;
+            
+            const fullText = `${title}. Тип: ${type}. Ареал: ${origin}. Уход: ${care}. ${detail}`;
+            
+            const utterance = new SpeechSynthesisUtterance(fullText);
+            utterance.lang = 'ru-RU';
+            utterance.rate = 0.9;
+            
+            const voices = speechSynthesis.getVoices();
+            const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
+            if (ruVoice) utterance.voice = ruVoice;
+            
+            utterance.onend = () => {
+                speakBtn.textContent = 'Озвучить';
+            };
+            utterance.onerror = () => {
+                speakBtn.textContent = 'Озвучить';
+            };
+            
+            speakBtn.textContent = 'Остановить';
+            speechSynthesis.speak(utterance);
+        }
+
+        if (speakBtn) {
+            speakBtn.addEventListener('click', speakModalText);
+        }
+
         const modal = document.getElementById('modal');
         function openModal(id) {
+            stopSpeech(); // Останавливаем озвучку при открытии нового окна
             const plant = allPlantsData.find(p => p.id === id);
             if (!plant) return;
             document.getElementById('modal-title').textContent = plant.name;
@@ -284,8 +350,16 @@
             modal.classList.add('active');
         }
 
-        document.getElementById('modal-close').addEventListener('click', () => modal.classList.remove('active'));
-        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('active'); });
+        document.getElementById('modal-close').addEventListener('click', () => {
+            stopSpeech();
+            modal.classList.remove('active');
+        });
+        modal.addEventListener('click', (e) => { 
+            if (e.target === modal) {
+                stopSpeech();
+                modal.classList.remove('active'); 
+            }
+        });
     </script>
 </body>
 </html>

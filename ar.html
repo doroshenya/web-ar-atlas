@@ -52,8 +52,6 @@ button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 .p-row button, #p-close { background:rgba(255,255,255,.1); color:#fff; border:1px solid rgba(255,255,255,.2); border-radius:10px;
   min-width:44px; min-height:44px; padding:0 12px; font-size:1rem; cursor:pointer; }
 #p-count { color:var(--muted); font-size:.9rem; min-width:3.2em; text-align:center; }
-#p-speak { margin-left:auto; }
-#p-speak.on { background:var(--accent); border-color:var(--accent); }
 </style>
 </head>
 <body>
@@ -72,7 +70,6 @@ button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
     <button id="p-prev" aria-label="Предыдущая часть">‹</button>
     <span id="p-count"></span>
     <button id="p-next" aria-label="Следующая часть">›</button>
-    <button id="p-speak">🔊 Озвучить</button>
   </div>
 </section>
 
@@ -134,32 +131,14 @@ function resetView() {
   viewer.setAttribute('camera-orbit', DEFAULT_ORBIT);
 }
 
-/* Панель пояснения и озвучка */
-const canSpeak = 'speechSynthesis' in window;
-if (!canSpeak) $('p-speak').hidden = true;
-
-function stopSpeech() { if (canSpeak) speechSynthesis.cancel(); $('p-speak').classList.remove('on'); }
-function speak() {
-  if (!canSpeak || current < 0) return;
-  if (speechSynthesis.speaking) { stopSpeech(); return; }
-  const s = spots[current];
-  const u = new SpeechSynthesisUtterance(`${s.title}. ${s.desc}`);
-  u.lang = 'ru-RU'; u.rate = 0.9;
-  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
-  if (v) u.voice = v;
-  u.onend = u.onerror = () => $('p-speak').classList.remove('on');
-  $('p-speak').classList.add('on');
-  speechSynthesis.speak(u);
-}
+/* Панель пояснения */
 function closePanel() {
   current = -1;
   spots.forEach(s => s.el.classList.remove('active'));
   $('panel').hidden = true;
-  stopSpeech();
 }
 function select(i) {
   if (!spots.length) return;
-  stopSpeech();
   current = (i + spots.length) % spots.length;
   spots.forEach((s, k) => s.el.classList.toggle('active', k === current));
   const s = spots[current];
@@ -172,7 +151,6 @@ function select(i) {
 $('p-close').onclick = resetView;
 $('p-prev').onclick = () => select(current - 1);
 $('p-next').onclick = () => select(current + 1);
-$('p-speak').onclick = speak;
 
 /* Клик по пустому месту возвращает ракурс, но не после вращения пальцем */
 let down = null;
