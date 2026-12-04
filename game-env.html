@@ -14,21 +14,23 @@
   h1 { font-size:2rem; margin-bottom:10px; }
   .subtitle { color:var(--muted); margin-bottom:30px; }
   .plant-name { color:var(--accent); font-weight:800; }
+  .progress { color:var(--muted); font-size:0.9rem; margin-bottom:12px; }
   .options { display:flex; flex-direction:column; gap:12px; margin-bottom:20px; }
   .option-btn {
     padding:16px 20px; border-radius:16px; border:2px solid rgba(255,255,255,0.1);
     background:var(--card); color:var(--text); font-size:1.1rem; font-weight:600;
     cursor:pointer; transition:all 0.2s; text-align:left;
   }
-  .option-btn:hover { border-color:var(--accent); }
+  .option-btn:hover:not(:disabled) { border-color:var(--accent); }
   .option-btn.correct { background:rgba(74,222,128,0.2); border-color:var(--accent); }
   .option-btn.wrong { background:rgba(248,113,113,0.2); border-color:#f87171; }
-  .option-btn:disabled { cursor:default; opacity:0.8; }
+  .option-btn:disabled { cursor:default; opacity:0.7; }
   .result { padding:16px; border-radius:12px; margin-bottom:20px; display:none; }
   .result.show { display:block; }
   .result.ok { background:rgba(74,222,128,0.15); border-left:4px solid var(--accent); }
   .result.fail { background:rgba(248,113,113,0.15); border-left:4px solid #f87171; }
   .result p { margin-top:8px; color:var(--muted); }
+  .result button { margin-top:12px; padding:10px 20px; border-radius:10px; border:none; background:var(--accent); color:#0d1b14; font-weight:600; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -36,6 +38,7 @@
   <a href="index.html" class="back">← Назад в каталог</a>
   <h1>Подбери среду</h1>
   <p class="subtitle">Где должно расти растение <span class="plant-name" id="plant-name">...</span>?</p>
+  <div class="progress" id="progress"></div>
 
   <div class="options" id="options"></div>
   <div class="result" id="result"></div>
@@ -46,7 +49,12 @@
   const nameEl = document.getElementById('plant-name');
   const optionsEl = document.getElementById('options');
   const resultEl = document.getElementById('result');
+  const progressEl = document.getElementById('progress');
+  
   let plant = null;
+  let questions = [];     // все вопросы (среды)
+  let currentIndex = 0;   // текущий вопрос
+  let answered = false;   // флаг: ответ уже дан
 
   fetch('data/plants.json')
     .then(res => res.json())
@@ -58,45 +66,85 @@
         return;
       }
       nameEl.textContent = plant.name;
-      renderOptions();
+      
+      // Берём все среды и перемешиваем
+      questions = [...plant.habitats].sort(() => Math.random() - 0.5);
+      currentIndex = 0;
+      renderQuestion();
     })
     .catch(() => {
       nameEl.textContent = 'ошибка';
       optionsEl.innerHTML = '<p>Не удалось загрузить данные.</p>';
     });
 
-  function renderOptions() {
+  function renderQuestion() {
+    answered = false;
+    resultEl.className = 'result';
+    resultEl.innerHTML = '';
     optionsEl.innerHTML = '';
-    resultEl.classList.remove('show', 'ok', 'fail');
     
-    plant.habitats.forEach(h => {
+    if (currentIndex >= questions.length) {
+      progressEl.textContent = `Готово! Все среды пройдены.`;
+      optionsEl.innerHTML = '<p style="color:var(--accent);font-weight:600;">Ты справился! Молодец!</p>';
+      return;
+    }
+    
+    progressEl.textContent = `Вопрос ${currentIndex + 1} из ${questions.length}`;
+    const habitat = questions[currentIndex];
+    
+    // Показываем варианты (все среды, кроме правильной, плюс правильная)
+    // Но чтобы не дублировать, просто показываем все среды из массива
+    // Вопрос: "Где должно расти это растение?"
+    const allHabitats = plant.habitats; // все среды для этого растения
+    
+    // Перемешиваем варианты
+    const shuffled = [...allHabitats].sort(() => Math.random() - 0.5);
+    
+    shuffled.forEach(h => {
       const btn = document.createElement('button');
       btn.className = 'option-btn';
       btn.textContent = h.name;
-      btn.onclick = () => checkAnswer(btn, h);
+      btn.onclick = () => checkAnswer(btn, h, habitat);
       optionsEl.appendChild(btn);
     });
   }
 
-  function checkAnswer(btn, habitat) {
-    // Блокируем все кнопки после ответа
+  function checkAnswer(btn, chosen, correct) {
+    if (answered) return;
+    answered = true;
+    
+    // Блокируем все кнопки
     document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
     
-    if (habitat.ok) {
+    if (chosen.id === correct.id) {
+      // Верно
       btn.classList.add('correct');
       resultEl.className = 'result show ok';
-      resultEl.innerHTML = `<strong>Верно!</strong><p>${habitat.why}</p>`;
+      resultEl.innerHTML = `<strong>Верно!</strong><p>${correct.why}</p>`;
+      
+      // Через 2 секунды — следующий вопрос
+      setTimeout(() => {
+        currentIndex++;
+        renderQuestion();
+      }, 2000);
     } else {
+      // Неверно
       btn.classList.add('wrong');
       resultEl.className = 'result show fail';
-      resultEl.innerHTML = `<strong>Неверно.</strong><p>${habitat.why}</p>`;
+      resultEl.innerHTML = `<strong>Неверно.</strong><p>${chosen.why}</p>
+        <button id="retry-btn">Попробовать снова</button>`;
       
-      // Через 3 секунды даём попробовать снова
-      setTimeout(() => {
-        document.querySelectorAll('.option-btn').forEach(b => b.disabled = false);
-        btn.classList.remove('wrong');
-        resultEl.classList.remove('show');
-      }, 4000);
+      // Кнопка "Попробовать снова" сбрасывает текущий вопрос
+      document.getElementById('retry-btn').onclick = () => {
+        // Сбрасываем: убираем красный цвет, разблокируем кнопки
+        answered = false;
+        resultEl.className = 'result';
+        resultEl.innerHTML = '';
+        document.querySelectorAll('.option-btn').forEach(b => {
+          b.disabled = false;
+          b.classList.remove('wrong');
+        });
+      };
     }
   }
 </script>

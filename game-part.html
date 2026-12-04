@@ -31,6 +31,8 @@
   .hotspot { background:var(--accent); border-radius:50%; border:2px solid #fff; width:28px; height:28px;
     cursor:pointer; animation:pulse 1.5s infinite; padding:0; }
   .hotspot:hover { background:#fff; }
+  .hotspot.correct { background:#fff; animation:none; }
+  .hotspot.wrong { background:#f87171; animation:none; }
   @keyframes pulse { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,.7)} 70%{transform:scale(1.1);box-shadow:0 0 0 10px rgba(76,175,80,0)} 100%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,0)} }
 </style>
 </head>
@@ -56,10 +58,12 @@
   
   const plantId = new URLSearchParams(location.search).get('id');
   let plant = null;
-  let parts = [];       // все части растения (из hotspots)
-  let remaining = [];   // оставшиеся вопросы
+  let parts = [];           // все части
+  let askedParts = [];      // уже заданные вопросы (индексы)
+  let currentQuestion = null;
   let correctCount = 0;
   let totalCount = 0;
+  let gameOver = false;
 
   fetch('data/plants.json')
     .then(res => res.json())
@@ -86,18 +90,18 @@
         };
       });
       
-      // Создаём вопросы (каждая часть — один вопрос)
-      remaining = [...parts];
       totalCount = parts.length;
       correctCount = 0;
+      askedParts = [];
       
-      // Создаём метки на модели (без подписей)
+      // Создаём метки на модели
       parts.forEach((part, i) => {
         const el = document.createElement('button');
         el.className = 'hotspot';
         el.slot = 'hotspot-' + i;
         el.dataset.position = part.position;
         el.dataset.normal = '0m 1m 0m';
+        el.dataset.index = i;
         el.addEventListener('click', () => handleClick(part, el));
         viewer.appendChild(el);
       });
@@ -106,7 +110,9 @@
     });
 
   function nextQuestion() {
-    if (remaining.length === 0) {
+    if (askedParts.length >= parts.length) {
+      // Все вопросы заданы
+      gameOver = true;
       taskText.textContent = 'Игра окончена!';
       taskScore.textContent = `Правильно: ${correctCount} из ${totalCount}`;
       feedback.className = 'show ok';
@@ -114,38 +120,53 @@
       return;
     }
     
-    // Берём случайный вопрос из оставшихся
-    const q = remaining[Math.floor(Math.random() * remaining.length)];
+    // Выбираем случайную часть, которую ещё не спрашивали
+    const remainingParts = parts.filter(p => !askedParts.includes(p.index));
+    if (remainingParts.length === 0) {
+      gameOver = true;
+      taskText.textContent = 'Игра окончена!';
+      taskScore.textContent = `Правильно: ${correctCount} из ${totalCount}`;
+      feedback.className = 'show ok';
+      feedback.textContent = 'Отличная работа!';
+      return;
+    }
+    
+    const q = remainingParts[Math.floor(Math.random() * remainingParts.length)];
     currentQuestion = q;
     
     taskText.textContent = `Найди на модели: ${q.title}`;
-    taskScore.textContent = `Осталось: ${remaining.length}`;
+    taskScore.textContent = `Вопрос ${askedParts.length + 1} из ${totalCount}`;
     feedback.className = '';
   }
 
-  let currentQuestion = null;
-
   function handleClick(part, el) {
-    if (!currentQuestion) return;
+    if (gameOver || !currentQuestion) return;
+    
+    // Если уже отвечали на этот вопрос — игнорируем
+    if (askedParts.includes(currentQuestion.index)) return;
     
     if (part.index === currentQuestion.index) {
       // Правильно
       correctCount++;
-      remaining = remaining.filter(r => r.index !== part.index);
+      askedParts.push(currentQuestion.index);
+      el.classList.add('correct');
       feedback.className = 'show ok';
       feedback.textContent = `Верно! ${part.title}: ${part.desc}`;
-      el.style.background = '#fff';
+      
+      // Следующий вопрос через 1.5 секунды
       setTimeout(() => {
         feedback.className = '';
         nextQuestion();
-      }, 2000);
+      }, 1500);
     } else {
       // Неправильно
+      el.classList.add('wrong');
       feedback.className = 'show fail';
       feedback.textContent = `Это ${part.title}. Попробуй ещё раз.`;
       setTimeout(() => {
+        el.classList.remove('wrong');
         feedback.className = '';
-      }, 2000);
+      }, 1500);
     }
   }
 </script>
