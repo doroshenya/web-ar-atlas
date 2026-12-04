@@ -39,7 +39,7 @@ button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
   top:-45px; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; opacity:0; transition:opacity .3s; z-index:1000; }
 .hotspot:hover .hotspot-label, .hotspot:focus .hotspot-label, .hotspot.active .hotspot-label, body.in-ar .hotspot-label { opacity:1; }
 @keyframes pulse { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,.7)} 70%{transform:scale(1.1);box-shadow:0 0 0 10px rgba(76,175,80,0)} 100%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,0)} }
-prefers-reduced-motion: reduce { .hotspot { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .hotspot { animation:none; } }
 
 /* Панель пояснения */
 #panel { position:fixed; top:calc(68px + env(safe-area-inset-top,0px)); left:16px; right:16px; max-width:460px; margin:0 auto;
@@ -89,7 +89,6 @@ const DEFAULT_ORBIT = '0deg 75deg 2m';
 let plant = null, spots = [], current = -1, inAR = false;
 
 function goBack() {
-  // Если страницу открыли по QR-коду напрямую, history.back() никуда не ведёт
   let sameSite = false;
   try { sameSite = document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
   if (sameSite) history.back(); else location.href = 'index.html';
@@ -120,7 +119,7 @@ function zoomDistance() { return plant && plant.id === 'cactus' ? '0.5m' : '1m';
 
 function focusSpot(i) {
   const hs = spots[i].data;
-  let target = hs.target;                     // необязательное поле "0m 2m 0m" в plants.json
+  let target = hs.target;
   if (!target && viewer.queryHotspot) {
     const info = viewer.queryHotspot('hotspot-' + i);
     if (info && info.position) target = `${info.position.x}m ${info.position.y}m ${info.position.z}m`;
@@ -148,13 +147,7 @@ function speak() {
   u.lang = 'ru-RU'; u.rate = 0.9;
   const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
   if (v) u.voice = v;
-  u.onend = u.onerror = () => $('p-speak').classList.
-Plant.id - Plant identification app
-Plant.id - Plant identification app
-plant.id
-
-
-remove('on');
+  u.onend = u.onerror = () => $('p-speak').classList.remove('on');
   $('p-speak').classList.add('on');
   speechSynthesis.speak(u);
 }
