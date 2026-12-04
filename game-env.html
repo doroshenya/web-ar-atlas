@@ -12,9 +12,10 @@
   .container { max-width:600px; margin:0 auto; }
   .back { color:var(--accent); text-decoration:none; display:inline-block; margin-bottom:20px; font-weight:600; }
   h1 { font-size:2rem; margin-bottom:10px; }
-  .subtitle { color:var(--muted); margin-bottom:30px; }
+  .subtitle { color:var(--muted); margin-bottom:20px; }
   .plant-name { color:var(--accent); font-weight:800; }
   .progress { color:var(--muted); font-size:0.9rem; margin-bottom:12px; }
+  .question-text { font-size:1.2rem; font-weight:600; margin-bottom:20px; }
   .options { display:flex; flex-direction:column; gap:12px; margin-bottom:20px; }
   .option-btn {
     padding:16px 20px; border-radius:16px; border:2px solid rgba(255,255,255,0.1);
@@ -31,14 +32,18 @@
   .result.fail { background:rgba(248,113,113,0.15); border-left:4px solid #f87171; }
   .result p { margin-top:8px; color:var(--muted); }
   .result button { margin-top:12px; padding:10px 20px; border-radius:10px; border:none; background:var(--accent); color:#0d1b14; font-weight:600; cursor:pointer; }
+  .result button:hover { opacity:0.9; }
+  .btn-restart { margin-top:16px; padding:12px 24px; border-radius:12px; border:2px solid var(--accent); background:transparent; color:var(--accent); font-weight:600; cursor:pointer; font-size:1rem; }
+  .btn-restart:hover { background:var(--accent); color:#0d1b14; }
 </style>
 </head>
 <body>
 <div class="container">
   <a href="index.html" class="back">← Назад в каталог</a>
   <h1>Подбери среду</h1>
-  <p class="subtitle">Где должно расти растение <span class="plant-name" id="plant-name">...</span>?</p>
+  <p class="subtitle">Растение: <span class="plant-name" id="plant-name">...</span></p>
   <div class="progress" id="progress"></div>
+  <div class="question-text" id="question-text"></div>
 
   <div class="options" id="options"></div>
   <div class="result" id="result"></div>
@@ -50,11 +55,13 @@
   const optionsEl = document.getElementById('options');
   const resultEl = document.getElementById('result');
   const progressEl = document.getElementById('progress');
+  const questionEl = document.getElementById('question-text');
   
   let plant = null;
-  let questions = [];     // все вопросы (среды)
-  let currentIndex = 0;   // текущий вопрос
-  let answered = false;   // флаг: ответ уже дан
+  let questions = [];     // список вопросов (каждый — объект среды)
+  let currentIndex = 0;
+  let answered = false;
+  let correctAnswers = 0;
 
   fetch('data/plants.json')
     .then(res => res.json())
@@ -67,9 +74,10 @@
       }
       nameEl.textContent = plant.name;
       
-      // Берём все среды и перемешиваем
+      // Перемешиваем среды и создаём вопросы: "Может ли растение расти в [среда]?"
       questions = [...plant.habitats].sort(() => Math.random() - 0.5);
       currentIndex = 0;
+      correctAnswers = 0;
       renderQuestion();
     })
     .catch(() => {
@@ -84,59 +92,73 @@
     optionsEl.innerHTML = '';
     
     if (currentIndex >= questions.length) {
-      progressEl.textContent = `Готово! Все среды пройдены.`;
-      optionsEl.innerHTML = '<p style="color:var(--accent);font-weight:600;">Ты справился! Молодец!</p>';
+      // Игра окончена
+      progressEl.textContent = `Готово! Правильно: ${correctAnswers} из ${questions.length}`;
+      questionEl.textContent = 'Игра окончена!';
+      optionsEl.innerHTML = '';
+      
+      const restartBtn = document.createElement('button');
+      restartBtn.className = 'btn-restart';
+      restartBtn.textContent = 'Пройти заново';
+      restartBtn.onclick = () => {
+        questions = [...plant.habitats].sort(() => Math.random() - 0.5);
+        currentIndex = 0;
+        correctAnswers = 0;
+        renderQuestion();
+      };
+      optionsEl.appendChild(restartBtn);
       return;
     }
     
     progressEl.textContent = `Вопрос ${currentIndex + 1} из ${questions.length}`;
     const habitat = questions[currentIndex];
     
-    // Показываем варианты (все среды, кроме правильной, плюс правильная)
-    // Но чтобы не дублировать, просто показываем все среды из массива
-    // Вопрос: "Где должно расти это растение?"
-    const allHabitats = plant.habitats; // все среды для этого растения
+    questionEl.textContent = `Может ли ${plant.name} расти в среде «${habitat.name}»?`;
     
-    // Перемешиваем варианты
-    const shuffled = [...allHabitats].sort(() => Math.random() - 0.5);
+    // Два варианта: Да и Нет
+    const btnYes = document.createElement('button');
+    btnYes.className = 'option-btn';
+    btnYes.textContent = 'Да, подходит';
+    btnYes.onclick = () => checkAnswer(btnYes, true, habitat);
     
-    shuffled.forEach(h => {
-      const btn = document.createElement('button');
-      btn.className = 'option-btn';
-      btn.textContent = h.name;
-      btn.onclick = () => checkAnswer(btn, h, habitat);
-      optionsEl.appendChild(btn);
-    });
+    const btnNo = document.createElement('button');
+    btnNo.className = 'option-btn';
+    btnNo.textContent = 'Нет, не подходит';
+    btnNo.onclick = () => checkAnswer(btnNo, false, habitat);
+    
+    optionsEl.appendChild(btnYes);
+    optionsEl.appendChild(btnNo);
   }
 
-  function checkAnswer(btn, chosen, correct) {
+  function checkAnswer(btn, userSaysYes, habitat) {
     if (answered) return;
     answered = true;
     
     // Блокируем все кнопки
     document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
     
-    if (chosen.id === correct.id) {
-      // Верно
+    const isCorrect = (userSaysYes === habitat.ok);
+    
+    if (isCorrect) {
+      // Правильно
+      correctAnswers++;
       btn.classList.add('correct');
       resultEl.className = 'result show ok';
-      resultEl.innerHTML = `<strong>Верно!</strong><p>${correct.why}</p>`;
+      resultEl.innerHTML = `<strong>Верно!</strong><p>${habitat.why}</p>`;
       
-      // Через 2 секунды — следующий вопрос
+      // Следующий вопрос через 2 секунды
       setTimeout(() => {
         currentIndex++;
         renderQuestion();
       }, 2000);
     } else {
-      // Неверно
+      // Неправильно
       btn.classList.add('wrong');
       resultEl.className = 'result show fail';
-      resultEl.innerHTML = `<strong>Неверно.</strong><p>${chosen.why}</p>
+      resultEl.innerHTML = `<strong>Неверно.</strong><p>${habitat.why}</p>
         <button id="retry-btn">Попробовать снова</button>`;
       
-      // Кнопка "Попробовать снова" сбрасывает текущий вопрос
       document.getElementById('retry-btn').onclick = () => {
-        // Сбрасываем: убираем красный цвет, разблокируем кнопки
         answered = false;
         resultEl.className = 'result';
         resultEl.innerHTML = '';

@@ -30,10 +30,16 @@
   
   .hotspot { background:var(--accent); border-radius:50%; border:2px solid #fff; width:28px; height:28px;
     cursor:pointer; animation:pulse 1.5s infinite; padding:0; }
-  .hotspot:hover { background:#fff; }
+  .hotspot:hover:not(:disabled) { background:#fff; }
+  .hotspot:disabled { cursor:default; animation:none; opacity:0.6; }
   .hotspot.correct { background:#fff; animation:none; }
   .hotspot.wrong { background:#f87171; animation:none; }
   @keyframes pulse { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,.7)} 70%{transform:scale(1.1);box-shadow:0 0 0 10px rgba(76,175,80,0)} 100%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,0)} }
+  
+  .btn-restart { position:absolute; bottom:calc(30px + env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%);
+    padding:14px 28px; border-radius:12px; border:none; background:var(--accent); color:#0d1b14;
+    font-weight:600; font-size:1rem; cursor:pointer; z-index:100; display:none; }
+  .btn-restart.show { display:block; }
 </style>
 </head>
 <body>
@@ -46,6 +52,7 @@
 </div>
 
 <div id="feedback"></div>
+<button class="btn-restart" id="restart-btn">Пройти заново</button>
 
 <model-viewer id="viewer" src="" ios-src="" alt="3D модель" camera-controls shadow-intensity="1" environment-image="neutral">
 </model-viewer>
@@ -55,15 +62,17 @@
   const taskText = document.getElementById('task-text');
   const taskScore = document.getElementById('task-score');
   const feedback = document.getElementById('feedback');
+  const restartBtn = document.getElementById('restart-btn');
   
   const plantId = new URLSearchParams(location.search).get('id');
   let plant = null;
-  let parts = [];           // все части
-  let askedParts = [];      // уже заданные вопросы (индексы)
+  let parts = [];
+  let askedParts = [];
   let currentQuestion = null;
   let correctCount = 0;
   let totalCount = 0;
   let gameOver = false;
+  let hotspots = [];  // DOM-элементы меток
 
   fetch('data/plants.json')
     .then(res => res.json())
@@ -79,7 +88,6 @@
       if (plant.id === 'cactus') viewer.setAttribute('scale', '0.01 0.01 0.01');
       else if (plant.id === 'sunflower') viewer.setAttribute('scale', '0.005 0.005 0.005');
 
-      // Парсим hotspots в части
       parts = plant.hotspots.map((hs, i) => {
         const [title, ...rest] = hs.text.split(':');
         return {
@@ -91,36 +99,48 @@
       });
       
       totalCount = parts.length;
-      correctCount = 0;
-      askedParts = [];
-      
-      // Создаём метки на модели
-      parts.forEach((part, i) => {
-        const el = document.createElement('button');
-        el.className = 'hotspot';
-        el.slot = 'hotspot-' + i;
-        el.dataset.position = part.position;
-        el.dataset.normal = '0m 1m 0m';
-        el.dataset.index = i;
-        el.addEventListener('click', () => handleClick(part, el));
-        viewer.appendChild(el);
-      });
-      
-      nextQuestion();
+      resetGame();
     });
+
+  function resetGame() {
+    correctCount = 0;
+    askedParts = [];
+    gameOver = false;
+    restartBtn.classList.remove('show');
+    feedback.className = '';
+    
+    // Пересоздаём метки
+    hotspots.forEach(el => el.remove());
+    hotspots = [];
+    
+    parts.forEach((part, i) => {
+      const el = document.createElement('button');
+      el.className = 'hotspot';
+      el.slot = 'hotspot-' + i;
+      el.dataset.position = part.position;
+      el.dataset.normal = '0m 1m 0m';
+      el.dataset.index = i;
+      el.addEventListener('click', () => handleClick(part, el));
+      viewer.appendChild(el);
+      hotspots.push(el);
+    });
+    
+    nextQuestion();
+  }
 
   function nextQuestion() {
     if (askedParts.length >= parts.length) {
-      // Все вопросы заданы
       gameOver = true;
       taskText.textContent = 'Игра окончена!';
       taskScore.textContent = `Правильно: ${correctCount} из ${totalCount}`;
       feedback.className = 'show ok';
       feedback.textContent = 'Отличная работа!';
+      restartBtn.classList.add('show');
+      // Отключаем все метки
+      hotspots.forEach(el => el.disabled = true);
       return;
     }
     
-    // Выбираем случайную часть, которую ещё не спрашивали
     const remainingParts = parts.filter(p => !askedParts.includes(p.index));
     if (remainingParts.length === 0) {
       gameOver = true;
@@ -128,6 +148,8 @@
       taskScore.textContent = `Правильно: ${correctCount} из ${totalCount}`;
       feedback.className = 'show ok';
       feedback.textContent = 'Отличная работа!';
+      restartBtn.classList.add('show');
+      hotspots.forEach(el => el.disabled = true);
       return;
     }
     
@@ -141,8 +163,6 @@
 
   function handleClick(part, el) {
     if (gameOver || !currentQuestion) return;
-    
-    // Если уже отвечали на этот вопрос — игнорируем
     if (askedParts.includes(currentQuestion.index)) return;
     
     if (part.index === currentQuestion.index) {
@@ -150,10 +170,10 @@
       correctCount++;
       askedParts.push(currentQuestion.index);
       el.classList.add('correct');
+      el.disabled = true;
       feedback.className = 'show ok';
       feedback.textContent = `Верно! ${part.title}: ${part.desc}`;
       
-      // Следующий вопрос через 1.5 секунды
       setTimeout(() => {
         feedback.className = '';
         nextQuestion();
@@ -169,6 +189,8 @@
       }, 1500);
     }
   }
+
+  restartBtn.onclick = resetGame;
 </script>
 </body>
 </html>
