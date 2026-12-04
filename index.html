@@ -159,6 +159,15 @@
         .btn-speak:hover {
             background: var(--accent-hover);
         }
+        .btn-game {
+            background: transparent;
+            color: var(--accent);
+            border: 2px solid var(--accent);
+        }
+        .btn-game:hover {
+            background: var(--accent);
+            color: #0d1b14;
+        }
     </style>
 </head>
 <body class="bg-default">
@@ -241,6 +250,8 @@
                         <p class="plant-description">${plant.description}</p>
                         <div class="actions">
                             <a href="ar.html?id=${plant.id}" class="btn">Разместить в AR</a>
+                            <a href="game-env.html?id=${plant.id}" class="btn btn-game">Подбери среду</a>
+                            <a href="game-part.html?id=${plant.id}" class="btn btn-game">Найди часть</a>
                         </div>
                     </div>
                 `;

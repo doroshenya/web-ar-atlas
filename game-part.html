@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Найди часть</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<script type="module" src="https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<style>
+  :root { --bg:#0d1b14; --stage:#1d3426; --accent:#4ade80; --text:#eef5f0; --muted:#a3b8aa; }
+  * { box-sizing: border-box; margin: 0; }
+  body { margin:0; font-family:'Manrope',sans-serif; background:var(--bg); color:var(--text); }
+  model-viewer { width:100vw; height:100vh; height:100dvh; background:var(--stage); }
+  
+  .back-btn { position:absolute; top:calc(16px + env(safe-area-inset-top,0px)); left:16px; z-index:100;
+    padding:10px 18px; background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:25px; font-size:14px; cursor:pointer; }
+  
+  #task { position:absolute; top:calc(16px + env(safe-area-inset-top,0px)); left:50%; transform:translateX(-50%);
+    background:rgba(14,26,18,.95); border:1px solid rgba(255,255,255,.15); border-radius:16px;
+    padding:12px 20px; z-index:95; text-align:center; max-width:90%; }
+  #task-text { font-size:1.1rem; font-weight:600; }
+  #task-score { font-size:0.9rem; color:var(--muted); margin-top:4px; }
+  
+  #feedback { position:absolute; bottom:calc(100px + env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%);
+    padding:14px 24px; border-radius:16px; z-index:96; font-weight:600; text-align:center; max-width:90%;
+    display:none; }
+  #feedback.show { display:block; }
+  #feedback.ok { background:rgba(74,222,128,0.95); color:#0d1b14; }
+  #feedback.fail { background:rgba(248,113,113,0.95); color:#0d1b14; }
+  
+  .hotspot { background:var(--accent); border-radius:50%; border:2px solid #fff; width:28px; height:28px;
+    cursor:pointer; animation:pulse 1.5s infinite; padding:0; }
+  .hotspot:hover { background:#fff; }
+  @keyframes pulse { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,.7)} 70%{transform:scale(1.1);box-shadow:0 0 0 10px rgba(76,175,80,0)} 100%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,0)} }
+</style>
+</head>
+<body>
+
+<button class="back-btn" onclick="location.href='index.html'">← В каталог</button>
+
+<div id="task">
+  <div id="task-text">Загрузка...</div>
+  <div id="task-score"></div>
+</div>
+
+<div id="feedback"></div>
+
+<model-viewer id="viewer" src="" ios-src="" alt="3D модель" camera-controls shadow-intensity="1" environment-image="neutral">
+</model-viewer>
+
+<script>
+  const viewer = document.getElementById('viewer');
+  const taskText = document.getElementById('task-text');
+  const taskScore = document.getElementById('task-score');
+  const feedback = document.getElementById('feedback');
+  
+  const plantId = new URLSearchParams(location.search).get('id');
+  let plant = null;
+  let parts = [];       // все части растения (из hotspots)
+  let remaining = [];   // оставшиеся вопросы
+  let correctCount = 0;
+  let totalCount = 0;
+
+  fetch('data/plants.json')
+    .then(res => res.json())
+    .then(data => {
+      plant = data.find(p => p.id === plantId);
+      if (!plant || !plant.hotspots || plant.hotspots.length < 2) {
+        taskText.textContent = 'Недостаточно данных для игры.';
+        return;
+      }
+      
+      viewer.src = plant.model_glb || plant.url;
+      if (plant.model_usdz) viewer.setAttribute('ios-src', plant.model_usdz);
+      if (plant.id === 'cactus') viewer.setAttribute('scale', '0.01 0.01 0.01');
+      else if (plant.id === 'sunflower') viewer.setAttribute('scale', '0.005 0.005 0.005');
+
+      // Парсим hotspots в части
+      parts = plant.hotspots.map((hs, i) => {
+        const [title, ...rest] = hs.text.split(':');
+        return {
+          index: i,
+          title: title.trim(),
+          desc: rest.join(':').trim(),
+          position: hs.position
+        };
+      });
+      
+      // Создаём вопросы (каждая часть — один вопрос)
+      remaining = [...parts];
+      totalCount = parts.length;
+      correctCount = 0;
+      
+      // Создаём метки на модели (без подписей)
+      parts.forEach((part, i) => {
+        const el = document.createElement('button');
+        el.className = 'hotspot';
+        el.slot = 'hotspot-' + i;
+        el.dataset.position = part.position;
+        el.dataset.normal = '0m 1m 0m';
+        el.addEventListener('click', () => handleClick(part, el));
+        viewer.appendChild(el);
+      });
+      
+      nextQuestion();
+    });
+
+  function nextQuestion() {
+    if (remaining.length === 0) {
+      taskText.textContent = 'Игра окончена!';
+      taskScore.textContent = `Правильно: ${correctCount} из ${totalCount}`;
+      feedback.className = 'show ok';
+      feedback.textContent = 'Отличная работа!';
+      return;
+    }
+    
+    // Берём случайный вопрос из оставшихся
+    const q = remaining[Math.floor(Math.random() * remaining.length)];
+    currentQuestion = q;
+    
+    taskText.textContent = `Найди на модели: ${q.title}`;
+    taskScore.textContent = `Осталось: ${remaining.length}`;
+    feedback.className = '';
+  }
+
+  let currentQuestion = null;
+
+  function handleClick(part, el) {
+    if (!currentQuestion) return;
+    
+    if (part.index === currentQuestion.index) {
+      // Правильно
+      correctCount++;
+      remaining = remaining.filter(r => r.index !== part.index);
+      feedback.className = 'show ok';
+      feedback.textContent = `Верно! ${part.title}: ${part.desc}`;
+      el.style.background = '#fff';
+      setTimeout(() => {
+        feedback.className = '';
+        nextQuestion();
+      }, 2000);
+    } else {
+      // Неправильно
+      feedback.className = 'show fail';
+      feedback.textContent = `Это ${part.title}. Попробуй ещё раз.`;
+      setTimeout(() => {
+        feedback.className = '';
+      }, 2000);
+    }
+  }
+</script>
+</body>
+</html>
