@@ -1,147 +1,238 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>AR Просмотр</title>
-  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
-  <style>
-    body { margin: 0; background: #0e1a12; color: white; font-family: system-ui, sans-serif; }
-    model-viewer { width: 100vw; height: 100vh; background: #1d3426; }
-    
-    .back-btn {
-      position: absolute; top: 20px; left: 20px; z-index: 100;
-      padding: 10px 18px; background: rgba(0,0,0,0.6); color: white;
-      border: none; border-radius: 25px; font-size: 14px; cursor: pointer;
-    }
-    #ar-button {
-      position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
-      padding: 15px 30px; border-radius: 999px; border: 2px solid white;
-      background: #4caf50; color: white; font-size: 18px; font-weight: bold;
-      cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.5); z-index: 100;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>AR Просмотр</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<script type="module" src="https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<style>
+:root { --bg:#0e1a12; --stage:#1d3426; --panel:rgba(14,26,18,.93); --accent:#4caf50; --text:#eef5f0; --muted:#a3b8aa; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:'Manrope',system-ui,sans-serif; }
+model-viewer { width:100vw; height:100vh; height:100dvh; background:var(--stage); --progress-bar-color:transparent; }
+button { font-family:inherit; }
+button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 
-    /* --- СТИЛИ ДЛЯ МЕТОК (КАК БЫЛО) --- */
-    .hotspot {
-      background: #4caf50;
-      border-radius: 50%;
-      border: 2px solid white;
-      width: 24px;
-      height: 24px;
-      cursor: pointer;
-      animation: pulse 1.5s infinite;
-      position: relative;
-    }
-    
-    .hotspot-label {
-      background: rgba(0, 0, 0, 0.8);
-      color: white;
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 14px;
-      position: absolute;
-      top: -45px;
-      left: 50%;
-      transform: translateX(-50%);
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0; /* Скрыто по умолчанию */
-      transition: opacity 0.3s;
-      z-index: 1000;
-    }
+.back-btn { position:absolute; top:calc(20px + env(safe-area-inset-top,0px)); left:20px; z-index:100;
+  padding:10px 18px; background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:25px; font-size:14px; cursor:pointer; }
+#ar-button { position:absolute; bottom:calc(80px + env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%);
+  padding:15px 30px; border-radius:999px; border:2px solid #fff; background:var(--accent); color:#fff;
+  font-size:18px; font-weight:800; cursor:pointer; box-shadow:0 4px 15px rgba(0,0,0,.5); z-index:100; }
 
-    .hotspot:hover .hotspot-label, .hotspot:focus .hotspot-label { opacity: 1; }
+/* Загрузка */
+#loader { position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; background:var(--stage); transition:opacity .4s; }
+#loader.done { opacity:0; pointer-events:none; }
+#ld-name { font-size:1.6rem; font-weight:800; }
+.ld-bar { width:min(260px,70vw); height:8px; border-radius:8px; background:rgba(255,255,255,.15); overflow:hidden; }
+#ld-fill { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+#ld-msg { color:var(--muted); font-size:.95rem; }
 
-    @keyframes pulse {
-      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
-      70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(76, 175, 80, 0); }
-      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
-    }
-  </style>
+/* Метки */
+.hotspot { background:var(--accent); border-radius:50%; border:2px solid #fff; width:24px; height:24px; cursor:pointer;
+  animation:pulse 1.5s infinite; position:relative; padding:0; }
+.hotspot.active { background:#fff; border-color:var(--accent); animation:none; }
+.hotspot-label { background:rgba(0,0,0,.8); color:#fff; padding:8px 12px; border-radius:8px; font-size:14px; position:absolute;
+  top:-45px; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; opacity:0; transition:opacity .3s; z-index:1000; }
+.hotspot:hover .hotspot-label, .hotspot:focus .hotspot-label, .hotspot.active .hotspot-label, body.in-ar .hotspot-label { opacity:1; }
+@keyframes pulse { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,.7)} 70%{transform:scale(1.1);box-shadow:0 0 0 10px rgba(76,175,80,0)} 100%{transform:scale(1);box-shadow:0 0 0 0 rgba(76,175,80,0)} }
+prefers-reduced-motion: reduce { .hotspot { animation:none; } }
+
+/* Панель пояснения */
+#panel { position:fixed; top:calc(68px + env(safe-area-inset-top,0px)); left:16px; right:16px; max-width:460px; margin:0 auto;
+  padding:14px 16px; background:var(--panel); border:1px solid rgba(255,255,255,.12); border-radius:16px; z-index:95; }
+#panel[hidden], body.in-ar #panel { display:none; }
+.p-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+#p-title { font-size:1.15rem; font-weight:800; color:#7ee787; }
+#p-text { margin:6px 0 12px; line-height:1.45; }
+.p-row { display:flex; align-items:center; gap:8px; }
+.p-row button, #p-close { background:rgba(255,255,255,.1); color:#fff; border:1px solid rgba(255,255,255,.2); border-radius:10px;
+  min-width:44px; min-height:44px; padding:0 12px; font-size:1rem; cursor:pointer; }
+#p-count { color:var(--muted); font-size:.9rem; min-width:3.2em; text-align:center; }
+#p-speak { margin-left:auto; }
+#p-speak.on { background:var(--accent); border-color:var(--accent); }
+</style>
 </head>
 <body>
+<button class="back-btn" onclick="goBack()">← Назад</button>
 
-  <button class="back-btn" onclick="history.back()">← Назад</button>
+<div id="loader" role="status" aria-live="polite">
+  <div id="ld-name">Загрузка…</div>
+  <div class="ld-bar"><i id="ld-fill"></i></div>
+  <div id="ld-msg">0%</div>
+</div>
 
-  <model-viewer 
-    id="viewer"
-    src="" 
-    ios-src=""
-    alt="3D модель растения"
-    ar 
-    ar-modes="webxr scene-viewer quick-look"
-    ar-placement="floor" 
-    camera-controls 
-    shadow-intensity="1"
-    environment-image="neutral"
-    style="display: none;">
-    
-    <button id="ar-button" slot="ar-button">Поставить в AR</button>
-  </model-viewer>
+<section id="panel" hidden aria-live="polite">
+  <div class="p-head"><strong id="p-title"></strong><button id="p-close" aria-label="Закрыть">×</button></div>
+  <p id="p-text"></p>
+  <div class="p-row">
+    <button id="p-prev" aria-label="Предыдущая часть">‹</button>
+    <span id="p-count"></span>
+    <button id="p-next" aria-label="Следующая часть">›</button>
+    <button id="p-speak">🔊 Озвучить</button>
+  </div>
+</section>
 
-  <script>
-    const viewer = document.getElementById('viewer');
-    const urlParams = new URLSearchParams(window.location.search);
-    const plantId = urlParams.get('id');
+<model-viewer id="viewer" src="" ios-src="" alt="3D модель растения" loading="eager"
+  ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor"
+  camera-controls shadow-intensity="1" environment-image="neutral">
+  <button id="ar-button" slot="ar-button">Поставить в AR</button>
+</model-viewer>
 
-    if (plantId) {
-      fetch('data/plants.json')
-        .then(res => res.json())
-        .then(data => {
-          const plant = data.find(p => p.id === plantId);
-          if (plant) {
-            viewer.src = plant.model_glb || plant.url;
-            if (plant.model_usdz) {
-              viewer.setAttribute('ios-src', plant.model_usdz);
-            }
-            viewer.alt = `3D модель растения ${plant.name}`;
+<script>
+const $ = id => document.getElementById(id);
+const viewer = $('viewer');
+const DEFAULT_ORBIT = '0deg 75deg 2m';
+let plant = null, spots = [], current = -1, inAR = false;
 
-            if (plant.id === 'cactus') {
-              viewer.setAttribute('scale', '0.01 0.01 0.01');
-              viewer.setAttribute('ar-scale', 'fixed');
-            } else if (plant.id === 'sunflower') {
-              viewer.setAttribute('scale', '0.005 0.005 0.005');
-            }
+function goBack() {
+  // Если страницу открыли по QR-коду напрямую, history.back() никуда не ведёт
+  let sameSite = false;
+  try { sameSite = document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  if (sameSite) history.back(); else location.href = 'index.html';
+}
 
-            // Добавляем метки с текстом внутри (как было)
-            if (plant.hotspots && plant.hotspots.length > 0) {
-              plant.hotspots.forEach((hs, index) => {
-                const spot = document.createElement('button');
-                spot.className = 'hotspot';
-                spot.setAttribute('slot', `hotspot-${index}`);
-                spot.setAttribute('data-position', hs.position);
-                spot.setAttribute('data-normal', '0m 1m 0m');
-                
-                // Текст внутри метки
-                spot.innerHTML = `<div class="hotspot-label">${hs.text}</div>`;
-                
-                // При клике в 3D-режиме приближаем камеру (в AR не сработает)
-                spot.addEventListener('click', () => {
-                  if (!viewer.xr || !viewer.xr.isPresenting) {
-                    if (plant.id === 'cactus') {
-                      viewer.setAttribute('camera-orbit', '0deg 75deg 0.5m'); 
-                    } else {
-                      viewer.setAttribute('camera-orbit', '0deg 75deg 1m');
-                    }
-                  }
-                });
+/* Загрузка модели: прогресс и ошибки */
+function fail(msg) {
+  $('ld-name').textContent = 'Не получилось открыть модель';
+  $('ld-msg').textContent = msg;
+  $('ld-fill').style.width = '0';
+}
+viewer.addEventListener('progress', e => {
+  const p = Math.round(e.detail.totalProgress * 100);
+  $('ld-fill').style.width = p + '%';
+  $('ld-msg').textContent = p < 100 ? `Загружено ${p}%` : 'Готовим сцену…';
+});
+viewer.addEventListener('load', () => $('loader').classList.add('done'));
+viewer.addEventListener('error', () => fail('Проверьте интернет и обновите страницу.'));
 
-                viewer.appendChild(spot);
-              });
-            }
+/* Режим AR */
+viewer.addEventListener('ar-status', e => {
+  inAR = e.detail.status === 'session-started' || e.detail.status === 'object-placed';
+  document.body.classList.toggle('in-ar', inAR);
+});
 
-            viewer.style.display = 'block';
-          }
-        })
-        .catch(err => console.error("Ошибка загрузки JSON:", err));
-    }
+/* Камера: приближение к выбранной части */
+function zoomDistance() { return plant && plant.id === 'cactus' ? '0.5m' : '1m'; }
 
-    // Возврат камеры при клике по пустому месту (только в 3D)
-    viewer.addEventListener('click', (e) => {
-      if (!e.target.classList.contains('hotspot') && (!viewer.xr || !viewer.xr.isPresenting)) {
-        viewer.setAttribute('camera-orbit', '0deg 75deg 2m');
+function focusSpot(i) {
+  const hs = spots[i].data;
+  let target = hs.target;                     // необязательное поле "0m 2m 0m" в plants.json
+  if (!target && viewer.queryHotspot) {
+    const info = viewer.queryHotspot('hotspot-' + i);
+    if (info && info.position) target = `${info.position.x}m ${info.position.y}m ${info.position.z}m`;
+  }
+  if (target) viewer.setAttribute('camera-target', target);
+  viewer.setAttribute('camera-orbit', hs.orbit || `0deg 75deg ${zoomDistance()}`);
+}
+function resetView() {
+  if (inAR) return;
+  closePanel();
+  viewer.setAttribute('camera-target', 'auto auto auto');
+  viewer.setAttribute('camera-orbit', DEFAULT_ORBIT);
+}
+
+/* Панель пояснения и озвучка */
+const canSpeak = 'speechSynthesis' in window;
+if (!canSpeak) $('p-speak').hidden = true;
+
+function stopSpeech() { if (canSpeak) speechSynthesis.cancel(); $('p-speak').classList.remove('on'); }
+function speak() {
+  if (!canSpeak || current < 0) return;
+  if (speechSynthesis.speaking) { stopSpeech(); return; }
+  const s = spots[current];
+  const u = new SpeechSynthesisUtterance(`${s.title}. ${s.desc}`);
+  u.lang = 'ru-RU'; u.rate = 0.9;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
+  if (v) u.voice = v;
+  u.onend = u.onerror = () => $('p-speak').classList.
+Plant.id - Plant identification app
+Plant.id - Plant identification app
+plant.id
+
+
+remove('on');
+  $('p-speak').classList.add('on');
+  speechSynthesis.speak(u);
+}
+function closePanel() {
+  current = -1;
+  spots.forEach(s => s.el.classList.remove('active'));
+  $('panel').hidden = true;
+  stopSpeech();
+}
+function select(i) {
+  if (!spots.length) return;
+  stopSpeech();
+  current = (i + spots.length) % spots.length;
+  spots.forEach((s, k) => s.el.classList.toggle('active', k === current));
+  const s = spots[current];
+  $('p-title').textContent = s.title;
+  $('p-text').textContent = s.desc;
+  $('p-count').textContent = `${current + 1} / ${spots.length}`;
+  $('panel').hidden = false;
+  focusSpot(current);
+}
+$('p-close').onclick = resetView;
+$('p-prev').onclick = () => select(current - 1);
+$('p-next').onclick = () => select(current + 1);
+$('p-speak').onclick = speak;
+
+/* Клик по пустому месту возвращает ракурс, но не после вращения пальцем */
+let down = null;
+viewer.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+viewer.addEventListener('click', e => {
+  const moved = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6;
+  if (moved || e.target.closest('.hotspot') || e.target.closest('#ar-button')) return;
+  resetView();
+});
+
+/* Данные растения и метки */
+const plantId = new URLSearchParams(location.search).get('id');
+if (!plantId) {
+  fail('Выберите растение в каталоге.');
+} else {
+  fetch('data/plants.json')
+    .then(res => res.json())
+    .then(data => {
+      plant = data.find(p => p.id === plantId);
+      if (!plant) return fail('Такого растения нет в каталоге.');
+      $('ld-name').textContent = plant.name;
+      viewer.alt = `3D модель растения ${plant.name}`;
+      viewer.src = plant.model_glb || plant.url;
+      if (plant.model_usdz) viewer.setAttribute('ios-src', plant.model_usdz);
+      if (plant.id === 'cactus') {
+        viewer.setAttribute('scale', '0.01 0.01 0.01');
+        viewer.setAttribute('ar-scale', 'fixed');
+      } else if (plant.id === 'sunflower') {
+        viewer.setAttribute('scale', '0.005 0.005 0.005');
       }
-    });
-  </script>
+      (plant.hotspots || []).forEach((hs, i) => {
+        const [t, ...rest] = hs.text.split(':');
+        const desc = rest.join(':').trim();
+        const el = document.createElement('button');
+        el.className = 'hotspot';
+        el.slot = 'hotspot-' + i;
+        el.dataset.position = hs.position;
+        el.dataset.normal = '0m 1m 0m';
+        el.setAttribute('aria-label', hs.text);
+        const label = document.createElement('span');
+        label.className = 'hotspot-label';
+        label.textContent = hs.text;
+        el.appendChild(label);
+        el.addEventListener('click', () => { if (!inAR) select(i); });
+        viewer.appendChild(el);
+        spots.push({
+          el, data: hs, title: t.trim(),
+          desc: desc ? desc.charAt(0).toUpperCase() + desc.slice(1) + '.' : ''
+        });
+      });
+    })
+    .catch(() => fail('Не удалось загрузить данные о растении.'));
+}
+</script>
 </body>
 </html>
