@@ -134,41 +134,37 @@
     if (answered) return;
     answered = true;
     
-    // Блокируем все кнопки
     document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
     
     const isCorrect = (userSaysYes === habitat.ok);
     
     if (isCorrect) {
-      // Правильно
-      correctAnswers++;
-      btn.classList.add('correct');
-      resultEl.className = 'result show ok';
-      resultEl.innerHTML = `<strong>Верно!</strong><p>${habitat.why}</p>`;
-      
-      // Следующий вопрос через 2 секунды
-      setTimeout(() => {
+        correctAnswers++;
+        btn.classList.add('correct');
+        resultEl.className = 'result show ok';
+        resultEl.innerHTML = `<strong>Верно!</strong><p>${habitat.why}</p>`;
+        
+        setTimeout(() => {
         currentIndex++;
         renderQuestion();
-      }, 2000);
+        }, 2000);
     } else {
-      // Неправильно
-      btn.classList.add('wrong');
-      resultEl.className = 'result show fail';
-      resultEl.innerHTML = `<strong>Неверно.</strong><p>${habitat.why}</p>
+        btn.classList.add('wrong');
+        resultEl.className = 'result show fail';
+        resultEl.innerHTML = `<strong>Неверно.</strong><p>${habitat.why}</p>
         <button id="retry-btn">Попробовать снова</button>`;
-      
-      document.getElementById('retry-btn').onclick = () => {
+        
+        document.getElementById('retry-btn').onclick = () => {
         answered = false;
         resultEl.className = 'result';
         resultEl.innerHTML = '';
         document.querySelectorAll('.option-btn').forEach(b => {
-          b.disabled = false;
-          b.classList.remove('wrong');
+            b.disabled = false;
+            b.classList.remove('wrong');
         });
-      };
+        };
     }
-  }
+    }
 </script>
 </body>
 </html>
