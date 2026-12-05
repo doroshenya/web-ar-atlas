@@ -176,7 +176,7 @@ if (!plantId) {
       viewer.src = plant.model_glb || plant.url;
       if (plant.model_usdz) viewer.setAttribute('ios-src', plant.model_usdz);
       if (plant.id === 'cactus') {
-        viewer.setAttribute('scale', '0.5 0.5 0.5');
+        viewer.setAttribute('scale', '1 1 1');
         viewer.setAttribute('ar-scale', 'fixed');
       } else if (plant.id === 'sunflower') {
         viewer.setAttribute('scale', '0.005 0.005 0.005');
